@@ -1,13 +1,13 @@
 /* Museum of Failure — prototype behaviour.
    No build step, no dependencies. Submissions are stored in this browser only (localStorage). */
 
-const data = [
-  {title:"We built the solution before we understood the problem.",cat:"PRODUCT DESIGN",year:2026,attempt:"We designed a feature-rich productivity tool after a few enthusiastic conversations.",outcome:"Testing showed participants could not explain when they would use it. We solved a workflow we imagined, not one they had.",lesson:"Test the question before polishing the answer."},
-  {title:"The data looked perfect. That was the problem.",cat:"RESEARCH",year:2025,attempt:"Our survey pattern aligned almost exactly with our hypothesis.",outcome:"An audit revealed duplicate entries and a biased sample. The result was not reproducible.",lesson:"Unexpectedly clean results deserve scrutiny. Keep the data trail."},
-  {title:"A campaign everyone liked, nobody remembered.",cat:"CREATIVE",year:2025,attempt:"We created polished visuals and familiar language.",outcome:"People recognized the design but forgot the message.",lesson:"Approval is not recall. Test what people remember."},
-  {title:"Our onboarding had more steps than the task.",cat:"PRODUCT",year:2024,attempt:"We added a guided setup to make a simple tool feel complete.",outcome:"Users had to answer questions before reaching their intended action.",lesson:"Make it easier to begin than to understand every option."},
-  {title:"We confused correlation with a compelling story.",cat:"RESEARCH",year:2024,attempt:"Two variables moved together, and we built an explanation around them.",outcome:"A third variable and study limits made our causal story unsupported.",lesson:"Correlation is a lead, not a conclusion."}
-].map((d, id) => ({...d, id}));   // id is the stable catalogue number (id + 1), independent of sort order
+const REQUIRED = ["slug", "title", "cat", "year", "kind"], seen = new Set();
+const data = MOF.exhibits.filter(d => {            // validate: skip broken records, warn in the console
+  const miss = REQUIRED.filter(k => !d[k]);
+  if (miss.length || seen.has(d.slug)) { console.warn("Exhibit skipped (" + (miss.length ? "missing " + miss.join(", ") : "duplicate slug") + "):", d); return false; }
+  seen.add(d.slug); return true;
+}).map((d, id) => ({org: "Unknown", sum: "", attempt: "", outcome: "", why: "", factors: [], events: null, lessons: [], sources: [], ...d, id}));   // id = stable catalogue number (id + 1); content lives in data.js
+const ex = MOF.exhibitions, gl = k => MOF.tags[k] || k;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -43,9 +43,11 @@ function show(msg) {
 /* Collection ------------------------------------------------------------ */
 let filter = "all", order = "new", swapTimer, endTimer;
 
+const ORDERS = [["new","Newest ↓","newest first"],["old","Oldest ↑","oldest first"],["title","Title A–Z","title A to Z"],["cat","Category","category"]];
 function sorted() {
-  const list = [...data].sort((a, b) => b.year - a.year || a.id - b.id);
-  return order === "new" ? list : list.reverse();
+  const t = (a, b) => a.title.localeCompare(b.title);
+  const f = {new:(a,b)=>b.year-a.year||a.id-b.id, old:(a,b)=>a.year-b.year||a.id-b.id, title:t, cat:(a,b)=>a.cat.localeCompare(b.cat)||t(a,b)}[order];
+  return [...data].sort(f);
 }
 
 function rowEl(d, i) {
@@ -56,7 +58,7 @@ function rowEl(d, i) {
   b.className = "row";
   b.dataset.id = d.id;
   b.setAttribute("aria-haspopup", "dialog");
-  b.innerHTML = `<span class="num">${pad(d.id + 1, 3)}</span><span><strong>${esc(d.title)}</strong><small>${esc(d.cat)} · ${d.year}</small></span><span class="status">ARCHIVED</span><span class="go" aria-hidden="true">↗</span>`;
+  b.innerHTML = `<span class="num">${pad(d.id + 1, 3)}</span><span><strong>${esc(d.title)}</strong><small>${esc(d.cat)} · ${esc(d.org)} · ${d.year}</small></span><span class="status">${d.kind === "documented" ? "DOCUMENTED" : "STORY"}</span><span class="go" aria-hidden="true">↗</span>`;
   li.append(b);
   return li;
 }
@@ -66,13 +68,13 @@ function esc(s) {
 }
 
 function buildRows() {
-  const list = sorted().filter(d => filter === "all" || d.cat.toLowerCase().includes(filter));
+  const list = sorted().filter(d => filter === "all" || d.cat === filter);
   if (list.length) {
     rows.replaceChildren(...list.map(rowEl));
   } else {
     const li = document.createElement("li");
     li.className = "empty";
-    li.textContent = "Nothing on view in this field yet.";
+    li.textContent = "Nothing on view in this field yet. Choose another field, or add the first story.";
     rows.replaceChildren(li);
   }
   count.textContent = pad(list.length) + (list.length === 1 ? " OBJECT" : " OBJECTS");
@@ -97,6 +99,13 @@ function updateRows() {
   }, 160);
 }
 
+const cats = [...new Set(data.map(d => d.cat))].sort();
+[["all", "All " + pad(data.length)], ...cats.map(c => [c, c + " " + pad(data.filter(d => d.cat === c).length)])].forEach(([k, l]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.dataset.filter = k; b.textContent = l; b.setAttribute("aria-pressed", String(k === "all"));
+  if (k === "all") b.className = "active";
+  $("#filters").insertBefore(b, $("#sort"));
+});
 $$("[data-filter]").forEach(b => b.addEventListener("click", () => {
   if (b.dataset.filter === filter) return;
   $$("[data-filter]").forEach(x => { x.classList.remove("active"); x.setAttribute("aria-pressed", "false"); });
@@ -107,12 +116,12 @@ $$("[data-filter]").forEach(b => b.addEventListener("click", () => {
 }));
 
 $("#sort").addEventListener("click", e => {
-  order = order === "new" ? "old" : "new";
-  const newest = order === "new";
-  e.currentTarget.textContent = newest ? "Newest ↓" : "Oldest ↑";
-  e.currentTarget.setAttribute("aria-label", `Sort order: ${newest ? "newest" : "oldest"} first. Activate to reverse.`);
+  const i = (ORDERS.findIndex(o => o[0] === order) + 1) % ORDERS.length;
+  order = ORDERS[i][0];
+  e.currentTarget.textContent = ORDERS[i][1];
+  e.currentTarget.setAttribute("aria-label", `Sort order: ${ORDERS[i][2]}. Activate to change.`);
   updateRows();
-  show(newest ? "Showing newest first" : "Showing oldest first");
+  show("Sorted by " + ORDERS[i][2]);
 });
 
 buildRows();
@@ -121,21 +130,108 @@ rows.addEventListener("click", e => {
   if (b) openExhibit(+b.dataset.id, b);
 });
 $$(".art").forEach(b => b.addEventListener("click", () => openExhibit(+b.dataset.id, b)));
-$$("[data-show]").forEach(b => b.addEventListener("click", () => show("Exhibition preview: " + b.dataset.show)));
+
+/* Exhibitions, statistics, timeline, lessons (all derived from data.js) ---- */
+const chips = (el, items, on) => {
+  items.forEach(([k, l], i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = l; b.setAttribute("aria-pressed", String(i === 0));
+    if (i === 0) b.className = "active";
+    b.addEventListener("click", () => {
+      $$("button", el).forEach(x => { x.classList.remove("active"); x.setAttribute("aria-pressed", "false"); });
+      b.classList.add("active"); b.setAttribute("aria-pressed", "true"); on(k);
+    });
+    el.append(b);
+  });
+};
+const hitBtn = d => `<button type="button" class="hit" data-open="${d.id}"><span>${esc(d.title)}</span><small>${esc(d.cat)} · ${d.year}</small></button>`;
+
+const cards = $(".cards");
+ex.forEach((x, i) => {
+  const n = x.members.length, b = document.createElement("button");
+  b.type = "button"; b.className = x.tone; b.dataset.ex = i; b.setAttribute("aria-haspopup", "dialog");
+  b.innerHTML = `<small>EXHIBITION ${pad(i + 1)} / 2026</small><strong>${esc(x.title)}</strong><span>${n} ${n === 1 ? "object" : "objects"} · On view ↗</span>`;
+  cards.append(b);
+});
+cards.addEventListener("click", e => { const b = e.target.closest("[data-ex]"); if (b) openExhibition(+b.dataset.ex, b); });
+
+const docs = data.filter(d => d.kind === "documented");
+const yrs = docs.map(d => d.year);
+$("#statList").innerHTML = [
+  [docs.length, "documented exhibits"], [data.length - docs.length, "first-person stories"],
+  [cats.length, "categories"], [ex.length, "curated exhibitions"],
+  [yrs.length ? Math.min(...yrs) + "–" + Math.max(...yrs) : "–", "years covered by documented cases"]
+].map(([n, l]) => `<div><dt>${esc(l)}</dt><dd>${esc(n)}</dd></div>`).join("");
+
+function renderTimeline(cat) {
+  const list = docs.filter(d => cat === "all" || d.cat === cat).sort((a, b) => a.year - b.year);
+  $("#tl").innerHTML = list.map(d => `<li><b>${d.year}</b><div>${hitBtn(d)}<p>${esc(d.sum)}</p></div></li>`).join("") || '<li class="empty">No documented exhibits in this category.</li>';
+}
+chips($("#tlFilters"), [["all", "All"], ...[...new Set(docs.map(d => d.cat))].sort().map(c => [c, c])], renderTimeline);
+renderTimeline("all");
+
+function renderLessons(tag) {
+  $("#lessonList").innerHTML = data.filter(d => d.factors.some(f => f[0] === tag)).map(d =>
+    `<li><b>${d.kind === "documented" ? "DOC" : "STORY"}</b><div>${hitBtn(d)}<p>${esc(d.factors.find(f => f[0] === tag)[1])}</p></div></li>`).join("");
+}
+const tagKeys = Object.keys(MOF.tags).filter(t => data.some(d => d.factors.some(f => f[0] === t)));
+chips($("#lessonFilters"), tagKeys.map(t => [t, `${gl(t)} ${pad(data.filter(d => d.factors.some(f => f[0] === t)).length)}`]), renderLessons);
+renderLessons(tagKeys[0]);
+
+/* Field notes: editorial commentary, read in the same dialog ---------------- */
+const notes = MOF.notes;
+$("#noteList").innerHTML = notes.map((n, i) => `<button type="button" class="noteRow" data-note="${i}" aria-haspopup="dialog"><span>${pad(i + 1)}</span><b>${esc(n.title)}</b><span aria-hidden="true">↗</span></button>`).join("");
+function openNote(i, from) {
+  const n = notes[i];
+  if (!n) return;
+  if (!dialog.open) opener = from || document.activeElement;
+  const rel = n.related.map(k => data.find(d => d.slug === k)).filter(Boolean);
+  const nav = [[i - 1, "Previous note"], [i + 1, "Next note"]].filter(p => notes[p[0]]).map(p => `<button type="button" class="chip" data-note="${p[0]}">${p[1]}</button>`).join("");
+  dOpen(`<h2 id="detailTitle">${esc(n.title)}</h2><p class="evid">Editorial commentary. This is the curator’s interpretation, not historical documentation.</p>${n.body.map(t => `<p class="bodyp">${esc(t)}</p>`).join("")}<h3>EXHIBITS REFERRED TO</h3><div class="rel">${rel.map(hitBtn).join("")}</div><div class="noteNav">${nav}</div>`, `FIELD NOTE ${pad(i + 1)}`);
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-note]"); if (b) openNote(+b.dataset.note, b); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-open]"); if (b) openExhibit(+b.dataset.open, b); });
 
 /* Exhibit record dialog -------------------------------------------------- */
 let opener = null, closing = false;
 
+function dOpen(html, meta) {
+  const fresh = !dialog.open;
+  $("#dmeta").textContent = meta;
+  detail.innerHTML = html;
+  detail.scrollTop = 0;
+  if (fresh) { lock(); dialog.showModal(); requestAnimationFrame(() => dialog.classList.add("is-open")); }
+  else { const h = $("#detailTitle"); h.tabIndex = -1; h.focus({preventScroll: true}); }
+}
+const related = d => {
+  const t = new Set(d.factors.map(f => f[0]));
+  return data.filter(x => x !== d).map(x => [x, x.factors.filter(f => t.has(f[0])).length + (x.cat === d.cat ? .5 : 0)])
+    .filter(p => p[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(p => p[0]);
+};
+
 function openExhibit(id, from) {
   const d = data[id];
-  if (!d || dialog.open) return;
-  opener = from || document.activeElement;
-  $("#dmeta").textContent = `${pad(d.id + 1, 3)} / ${d.cat} / ${d.year}`;
-  detail.innerHTML = `<h2 id="detailTitle">${esc(d.title)}</h2><h3>THE ATTEMPT</h3><p>${esc(d.attempt)}</p><h3>WHAT HAPPENED</h3><p>${esc(d.outcome)}</p><blockquote><small>TAKEAWAY</small>${esc(d.lesson)}</blockquote>`;
-  detail.scrollTop = 0;
-  lock();
-  dialog.showModal();
-  requestAnimationFrame(() => dialog.classList.add("is-open"));
+  if (!d) return;
+  if (!dialog.open) opener = from || document.activeElement;
+  const doc = d.kind === "documented", rel = related(d);
+  const sec = (h, b) => b ? `<h3>${h}</h3>${b}` : "";
+  const para = t => t ? `<p>${esc(t)}</p>` : "";
+  dOpen(`<h2 id="detailTitle">${esc(d.title)}</h2>
+    <p class="evid">${doc ? "Documented record. Factors and lessons are the curator’s interpretation." : "A first-person story. It has not been independently documented."}</p>
+    <p class="org">${esc(d.org)}</p>
+    ${sec("BACKGROUND AND OBJECTIVE", para(d.attempt))}${sec("WHAT HAPPENED", para(d.outcome))}${sec("WHY IT FAILED", para(d.why))}
+    ${d.factors.length ? `<h3>WHAT WENT WRONG · INTERPRETATION</h3><ul class="factors">${d.factors.map(f => `<li><b>${esc(gl(f[0]))}</b>${esc(f[1])}</li>`).join("")}</ul>` : ""}
+    ${d.events ? `<h3>TIMELINE</h3><ol class="events">${d.events.map(e => `<li><b>${e[0]}</b>${esc(e[1])}</li>`).join("")}</ol>` : ""}
+    ${d.lessons.length ? `<blockquote><small>WHAT WE CAN LEARN</small>${d.lessons.map(esc).join("<br>")}</blockquote>` : ""}
+    ${d.sources.length ? `<h3>SOURCES</h3><ul class="src">${d.sources.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${rel.length ? `<h3>RELATED EXHIBITS</h3><div class="rel">${rel.map(hitBtn).join("")}</div>` : ""}`,
+    `${pad(d.id + 1, 3)} / ${d.cat} / ${d.year}`);
+}
+
+function openExhibition(i, from) {
+  const x = ex[i], m = x.members.map(k => data.find(d => d.slug === k)).filter(Boolean);
+  if (!dialog.open) opener = from || document.activeElement;
+  dOpen(`<h2 id="detailTitle">${esc(x.title)}</h2><p>${esc(x.intro)}</p><h3>${m.length} EXHIBITS</h3><div class="rel">${m.map(hitBtn).join("")}</div>`, `EXHIBITION ${pad(i + 1)}`);
 }
 
 function closeExhibit() {
@@ -182,19 +278,42 @@ function closeSearch(restore = true) {
   if (restore && searchReturn) searchReturn.focus({preventScroll: true});
 }
 
+const hl = (str, toks) => {
+  if (!toks.length) return esc(str);
+  const re = new RegExp("(" + toks.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "ig");
+  return String(str).split(re).map((p, i) => i % 2 ? `<mark>${esc(p)}</mark>` : esc(p)).join("");
+};
+
 function renderResults() {
-  const term = q.value.trim().toLowerCase();
+  const raw = q.value.trim(), toks = raw.toLowerCase().split(/\s+/).filter(Boolean);
   results.replaceChildren();
-  if (!term) { searchStatus.textContent = "Type to search titles, fields and lessons."; return; }
-  const hits = data.filter(d => [d.title, d.cat, d.attempt, d.outcome, d.lesson].join(" ").toLowerCase().includes(term));
-  searchStatus.textContent = pad(hits.length) + (hits.length === 1 ? " OBJECT" : " OBJECTS");
-  if (!hits.length) {
+  if (!toks.length) {
+    searchStatus.textContent = "Type to search titles, fields, organisations and lessons. Or try:";
+    [...cats, ...Object.values(MOF.tags).slice(0, 3)].forEach(t => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "chip"; b.textContent = t;
+      b.addEventListener("click", () => { q.value = t; renderResults(); q.focus(); });
+      results.append(b);
+    });
+    return;
+  }
+  const hits = data.map(d => {
+    const fac = d.factors.map(f => gl(f[0]) + " " + f[1]).join(" ");
+    const hay = [d.title, d.cat, d.org, d.year, d.sum, d.attempt, d.outcome, d.why || "", d.lessons.join(" "), fac].join(" ").toLowerCase();
+    if (!toks.every(t => hay.includes(t))) return null;
+    const score = toks.reduce((n, t) => n + (d.title.toLowerCase().includes(t) ? 3 : 0) + ((d.cat + " " + d.org).toLowerCase().includes(t) ? 2 : 0) + (fac.toLowerCase().includes(t) ? 2 : 1), 0);
+    return [d, score];
+  }).filter(Boolean).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id).map(h => h[0]);
+  const nh = notes.map((n, i) => [n, i]).filter(([n]) => toks.every(t => (n.title + " " + n.body.join(" ")).toLowerCase().includes(t)));
+  const total = hits.length + nh.length;
+  searchStatus.textContent = pad(total) + (total === 1 ? " RESULT" : " RESULTS");
+  if (!total) {
     const box = document.createElement("div");
     box.className = "noresult";
     const strong = document.createElement("strong");
-    strong.textContent = `Nothing on view for “${q.value.trim()}”.`;
+    strong.textContent = `Nothing on view for “${raw}”.`;
     const p = document.createElement("p");
-    p.textContent = "Try a field such as “research”, “product” or “creative”, or a single word like “data”.";
+    p.textContent = "Try a field such as “engineering” or “research”, an organisation, or a single word like “data”.";
     box.append(strong, p);
     results.append(box);
     return;
@@ -204,8 +323,16 @@ function renderResults() {
     b.type = "button";
     b.className = "hit";
     b.style.setProperty("--i", i);
-    b.innerHTML = `<span>${esc(d.title)}</span><small>${esc(d.cat)} · ${d.year}</small>`;
+    b.innerHTML = `<span>${hl(d.title, toks)}</span><small>${hl(d.cat, toks)} · ${hl(d.org, toks)} · ${d.year}</small>`;
     b.addEventListener("click", () => { closeSearch(false); openExhibit(d.id, searchOpenBtn); });
+    results.append(b);
+  });
+  nh.forEach(([n, i]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "hit";
+    b.innerHTML = `<span>${hl(n.title, toks)}</span><small>FIELD NOTE · COMMENTARY</small>`;
+    b.addEventListener("click", () => { closeSearch(false); openNote(i, searchOpenBtn); });
     results.append(b);
   });
 }
@@ -288,6 +415,27 @@ $$("[required]", form).forEach(c => c.addEventListener(c.type === "checkbox" || 
   if (c.hasAttribute("aria-invalid") && valid(c)) setError(c, "");
 }));
 
+const preview = $("#preview");
+function check() {
+  const fields = $$("[required]", form);
+  fields.forEach(c => setError(c, valid(c) ? "" : c.dataset.error));
+  const bad = fields.filter(c => !valid(c));
+  if (bad.length) {
+    formStatus.textContent = `Please check ${bad.length} ${bad.length === 1 ? "field" : "fields"} before continuing.`;
+    bad[0].focus();
+  }
+  return !bad.length;
+}
+$("#previewBtn").addEventListener("click", () => {
+  if (!check()) { preview.hidden = true; return; }
+  const v = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, String(x).trim()]));
+  const row = (h, t) => t ? `<h4>${h}</h4><p>${esc(t)}</p>` : "";
+  preview.innerHTML = `<small>PREVIEW · SAVED ONLY IN THIS BROWSER, NOT PUBLISHED</small><h3>${esc(v.title)}</h3><p>${esc(v.category)}${v.org ? " · " + esc(v.org) : ""}</p>` +
+    row("Background and objective", v.attempt) + row("What happened", v.outcome) + row("Why it failed", v.why) + row("Lessons", v.lesson) + row("Sources", v.sources) + row("Contributor", v.name);
+  preview.hidden = false;
+  preview.scrollIntoView({block: "nearest", behavior: reduced() ? "auto" : "smooth"});
+});
+
 form.addEventListener("submit", e => {
   e.preventDefault();
   if (saving) return;
@@ -308,6 +456,15 @@ form.addEventListener("submit", e => {
     const entry = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v).trim()]));
     try {
       const all = readAll();
+      entry.key = (entry.title + " " + entry.attempt).toLowerCase().replace(/\s+/g, " ");
+      entry.savedAt = new Date().toISOString();
+      if (all.some(x => x.key === entry.key)) {
+        saving = false;
+        send.classList.remove("is-saving");
+        send.textContent = "Save exhibit ↗";
+        show("This story is already saved in this browser.");
+        return;
+      }
       all.push(entry);
       localStorage.setItem(KEY, JSON.stringify(all));
     } catch {
@@ -318,6 +475,7 @@ form.addEventListener("submit", e => {
       return;
     }
     form.reset();
+    preview.hidden = true;
     $$("textarea", form).forEach(t => { t.style.height = ""; });
     saving = false;
     send.classList.replace("is-saving", "is-saved");
