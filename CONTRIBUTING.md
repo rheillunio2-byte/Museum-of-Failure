@@ -577,3 +577,20 @@ Whether you contribute a line of code, a design improvement, a documented story,
   <br>
   <i>An archive of what did not work, and what it taught us.</i>
 </p>
+
+
+---
+
+## Adding an exhibit (current workflow)
+
+All content lives in `MuseumOfFailure/data.js`. Add an object to `exhibits`:
+
+```js
+{slug: "unique-kebab-case", title: "...", cat: "Engineering", org: "Who was involved", year: 1999,
+ kind: "documented",            // or "story" for an undocumented first-person account
+ sum: "One-line summary.", attempt: "Background and objective.", outcome: "What happened.", why: "Why it failed.",
+ factors: [["verification", "Short note on this contributing factor."]],   // keys come from `tags`
+ events: [[1999, "Dated event."]], lessons: ["What we can learn."], sources: ["Full citation."]}
+```
+
+Rules: `slug`, `title`, `cat`, `year` and `kind` are required; records missing them are skipped with a console warning. A `documented` exhibit needs at least one real source. Never invent facts, quotations or sources. Keep documented facts separate from interpretation (factors and lessons are interpretation). Then optionally add the slug to an exhibition's `members` or a field note's `related`.

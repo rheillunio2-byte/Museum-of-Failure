@@ -12,16 +12,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=DM+Sans:wght@400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
   <header id="top">
-    <a class="brand" href="#" aria-label="Museum of Failure, back to top">M<span>/</span>F <small>Museum of Failure</small></a>
+    <a class="brand" href="#" aria-label="Museum of Failure, back to top"><img class="mark" src="assets/logo-mark.svg" alt="" width="26" height="26">M<span>/</span>F <small>Museum of Failure</small></a>
     <nav id="nav" aria-label="Primary">
       <a href="#collection">Collection</a>
       <a href="#exhibitions">Exhibitions</a>
+      <a href="#timeline">Timeline</a>
+      <a href="#lessons">Lessons</a>
       <a href="#notes">Field notes</a>
       <a href="#submit">Contribute ↗</a>
     </nav>
@@ -59,15 +62,13 @@
       <p>A polished prototype. A room full of nods. And a user test that revealed we had answered a question nobody was asking.</p>
     </section>
 
+    <section id="stats" aria-label="Museum statistics"><dl id="statList"></dl></section>
+
     <section id="collection" aria-labelledby="collectionTitle">
       <span class="eyebrow">02 — THE COLLECTION</span>
       <h2 id="collectionTitle">Things that<br><em>didn’t quite land.</em></h2>
-      <div class="filters" role="group" aria-label="Filter and sort the collection">
-        <button type="button" data-filter="all" class="active" aria-pressed="true">All 05</button>
-        <button type="button" data-filter="product" aria-pressed="false">Product</button>
-        <button type="button" data-filter="research" aria-pressed="false">Research</button>
-        <button type="button" data-filter="creative" aria-pressed="false">Creative</button>
-        <button type="button" id="sort" aria-label="Sort order: newest first. Activate to reverse.">Newest ↓</button>
+      <div class="filters" id="filters" role="group" aria-label="Filter and sort the collection">
+        <button type="button" id="sort" aria-label="Sort order: newest first. Activate to change.">Newest ↓</button>
       </div>
       <ol id="rows"></ol>
       <small id="count" aria-live="polite">05 OBJECTS</small>
@@ -76,40 +77,55 @@
     <section id="exhibitions" aria-labelledby="exhibitionsTitle">
       <span class="eyebrow">03 — CURATED EXHIBITIONS</span>
       <h2 id="exhibitionsTitle">Failure, in<br><em>different light.</em></h2>
-      <div class="cards">
-        <button type="button" class="rust" data-show="The cost of certainty"><small>EXHIBITION 01 / 2026</small><strong>The cost<br>of certainty.</strong><span>5 objects · On view ↗</span></button>
-        <button type="button" class="green" data-show="Almost, but not quite"><small>EXHIBITION 02 / 2026</small><strong>Almost,<br>but not quite.</strong><span>3 objects · On view ↗</span></button>
-      </div>
+      <div class="cards"></div>
+    </section>
+
+    <section id="timeline" aria-labelledby="timelineTitle">
+      <span class="eyebrow">04 — TIMELINE</span>
+      <h2 id="timelineTitle">Failure, in<br><em>order.</em></h2>
+      <p class="lede">Documented cases only, arranged by year. First-person stories are not included because they have no verifiable date.</p>
+      <div class="filters" id="tlFilters" role="group" aria-label="Filter the timeline by category"></div>
+      <ol id="tl" class="tl"></ol>
+    </section>
+
+    <section id="lessons" aria-labelledby="lessonsTitle">
+      <span class="eyebrow">05 — LESSONS LIBRARY</span>
+      <h2 id="lessonsTitle">What keeps<br><em>repeating.</em></h2>
+      <p class="lede">Exhibits grouped by contributing factor. Groupings are the curator’s interpretation; real failures rarely have one cause.</p>
+      <div class="filters" id="lessonFilters" role="group" aria-label="Choose a lesson theme"></div>
+      <ol id="lessonList" class="tl" aria-live="polite"></ol>
     </section>
 
     <section id="notes" aria-labelledby="notesTitle">
-      <span class="eyebrow">04 — FIELD NOTES</span>
+      <span class="eyebrow">06 — FIELD NOTES</span>
       <h2 id="notesTitle">What we’re<br><em>taking with us.</em></h2>
-      <div class="notes">
-        <p>01 <b>Test the question before polishing the answer.</b> ↗</p>
-        <p>02 <b>Perfect data deserves a second look.</b> ↗</p>
-        <p>03 <b>Familiarity is not the same as clarity.</b> ↗</p>
-        <p>04 <b>Make it easier to stop than to keep going.</b> ↗</p>
-      </div>
+      <div class="notes" id="noteList"></div>
+      <p class="lede">Field notes are editorial commentary. They are not historical documentation.</p>
     </section>
 
     <section id="submit" aria-labelledby="submitTitle">
       <div>
-        <span class="eyebrow">05 — ADD TO THE ARCHIVE</span>
+        <span class="eyebrow">07 — ADD TO THE ARCHIVE</span>
         <h2 id="submitTitle">What didn’t work<br><em>for you?</em></h2>
         <p>Share the attempt, the evidence, and what you know now. Honest, specific, generous stories belong here.</p>
       </div>
       <form id="form" novalidate>
-        <label>Exhibit title<input name="title" required autocomplete="off" placeholder="Give the attempt a name" data-error="Give the attempt a name."></label>
+        <label>Exhibit title<input name="title" required maxlength="120" autocomplete="off" placeholder="Give the attempt a name" data-error="Give the attempt a name."></label>
         <label>Field
           <select name="category" required data-error="Choose the field it belongs to.">
-            <option value="">Choose one</option><option>Product</option><option>Research</option><option>Creative</option><option>Engineering</option><option>Other</option>
+            <option value="">Choose one</option><option>Product</option><option>Research</option><option>Creative</option><option>Engineering</option><option>Science</option><option>Other</option>
           </select>
         </label>
-        <label>What did you try?<textarea name="attempt" required data-error="Tell us what you tried."></textarea></label>
-        <label>What happened?<textarea name="outcome" required data-error="Describe what happened."></textarea></label>
-        <label>What did you learn?<textarea name="lesson" required data-error="Share what you know now."></textarea></label>
+        <label>Organisation or project (optional)<input name="org" maxlength="80" autocomplete="off"></label>
+        <label>Background and original objective<textarea name="attempt" required maxlength="800" data-error="Tell us what you tried."></textarea></label>
+        <label>What happened?<textarea name="outcome" required maxlength="800" data-error="Describe what happened."></textarea></label>
+        <label>Why did it fail?<textarea name="why" required maxlength="800" data-error="Say why you think it failed."></textarea></label>
+        <label>What did you learn?<textarea name="lesson" required maxlength="600" data-error="Share what you know now."></textarea></label>
+        <label>Sources or references (optional)<textarea name="sources" maxlength="500"></textarea></label>
+        <label>Your name (optional)<input name="name" maxlength="60" autocomplete="name"></label>
         <label class="consent"><input type="checkbox" required data-error="Please confirm you’re comfortable sharing this."> I’m comfortable sharing this story as a public learning artifact.</label>
+        <button class="prev" type="button" id="previewBtn">Preview entry</button>
+        <div id="preview" hidden></div>
         <button class="send" type="submit">Save exhibit ↗</button>
         <small class="note">Prototype: saved only in this browser. A public archive requires backend storage and moderation.</small>
         <p id="formStatus" class="sr" role="status"></p>
@@ -123,7 +139,7 @@
   </main>
 
   <footer>
-    <a class="brand" href="#" aria-label="Museum of Failure, back to top">M<span>/</span>F <small>Museum of Failure</small></a>
+    <a class="brand" href="#" aria-label="Museum of Failure, back to top"><img class="mark" src="assets/logo-mark.svg" alt="" width="26" height="26">M<span>/</span>F <small>Museum of Failure</small></a>
     <small>© 2026 · BUILT FROM THE THINGS THAT DIDN’T WORK</small>
     <a class="toTop" href="#">Back to top ↑</a>
   </footer>
@@ -149,6 +165,7 @@
   </div>
 
   <output id="toast" role="status"></output>
+  <script src="data.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
